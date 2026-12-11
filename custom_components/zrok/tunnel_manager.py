@@ -124,9 +124,17 @@ class TunnelManager:
             await self._run("enable", self._token)
             _LOGGER.debug("zrok environment enabled successfully")
         except RuntimeError as err:
-            err_str = str(err)
-            if "already enabled" not in err_str.lower():
-                _LOGGER.warning("zrok enable failed: %s", err_str)
+            err_str = str(err).lower()
+            if not any(
+                marker in err_str
+                for marker in (
+                    "already enabled",
+                    "already have an enabled environment",
+                )
+            ):
+                _LOGGER.warning("zrok enable failed: %s", err)
+            else:
+                _LOGGER.debug("zrok environment is already enabled")
 
     async def _disable_env(self) -> None:
         """Run `zrok disable` to clean up the environment."""
@@ -141,10 +149,24 @@ class TunnelManager:
         info = TunnelInfo(port=port, name=name)
         self._tunnels[name] = info
 
-        cmd = [self._binary, "share", "public", f"localhost:{port}", "--headless"]
-
         if self._share_mode == SHARE_MODE_RESERVED and self._reserved_token:
-            cmd += ["--reserved", self._reserved_token]
+            cmd = [
+                self._binary,
+                "share",
+                "reserved",
+                self._reserved_token,
+                "--headless",
+                "--override-endpoint",
+                f"http://localhost:{port}",
+            ]
+        else:
+            cmd = [
+                self._binary,
+                "share",
+                "public",
+                f"localhost:{port}",
+                "--headless",
+            ]
 
         _LOGGER.info("Starting zrok tunnel for %s on port %d", name, port)
         _LOGGER.debug("Tunnel command: %s", " ".join(cmd))
